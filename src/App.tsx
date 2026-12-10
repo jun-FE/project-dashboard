@@ -7,6 +7,7 @@ import Memos from './pages/Memos'
 import Friends from './pages/Friends'
 import FriendShare from './pages/FriendShare'
 import GamePrompts from './pages/GamePrompts'
+import Checklist from './pages/Checklist'
 import Trips from './pages/Trips'
 import TripOwner from './pages/TripOwner'
 import TripShare from './pages/TripShare'
@@ -36,6 +37,7 @@ function App() {
       <Route path="/memos" element={<Memos />} />
       <Route path="/friends" element={<Friends />} />
       <Route path="/game-prompts" element={<GamePrompts />} />
+      <Route path="/checklist" element={<Checklist />} />
       <Route path="/trips" element={<Trips />} />
       <Route path="/trips/:slug" element={<TripOwner />} />
     </Routes>
