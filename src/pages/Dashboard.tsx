@@ -10,6 +10,7 @@ import GamePromptSummary from '../components/GamePromptSummary'
 import TripSummary from '../components/trips/TripSummary'
 import BlogSummary from '../components/blog/BlogSummary'
 import ChecklistSummary from '../components/checklist/ChecklistSummary'
+import JejuSummary from '../components/jeju/JejuSummary'
 
 export default function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null)
@@ -45,6 +46,10 @@ export default function Dashboard() {
 
         <section className="mb-8">
           <MemoSummary />
+        </section>
+
+        <section className="mb-8 empty:hidden">
+          <JejuSummary />
         </section>
 
         <section className="mb-8 empty:hidden">

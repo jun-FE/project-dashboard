@@ -11,6 +11,7 @@ import Checklist from './pages/Checklist'
 import Trips from './pages/Trips'
 import TripOwner from './pages/TripOwner'
 import TripShare from './pages/TripShare'
+import JejuPlan from './pages/JejuPlan'
 
 function App() {
   // 사이트 전체가 로그인 뒤에 있다. 데이터도 RLS 로 본인만 읽을 수 있다. (supabase/03_owner_only.sql)
@@ -40,6 +41,7 @@ function App() {
       <Route path="/checklist" element={<Checklist />} />
       <Route path="/trips" element={<Trips />} />
       <Route path="/trips/:slug" element={<TripOwner />} />
+      <Route path="/jeju" element={<JejuPlan />} />
     </Routes>
   )
 }
