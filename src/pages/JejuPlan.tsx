@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import JejuInterior from '../components/jeju/JejuInterior'
+import JejuProducts from '../components/jeju/JejuProducts'
 import { todayKst } from '../lib/trips'
 import {
   budgetTotal,
@@ -27,6 +28,14 @@ export default function JejuPlan() {
   useEffect(() => {
     fetchJejuPlan().then(setRow, (e: Error) => setError(e.message))
   }, [])
+
+  if (params.get('tab') === 'products') {
+    return (
+      <Shell title={row?.data.title}>
+        <JejuProducts />
+      </Shell>
+    )
+  }
 
   if (params.get('tab') === 'interior') {
     return (
@@ -371,9 +380,10 @@ function Checks({ d, done, onToggle }: { d: JejuPlanData; done: string[]; onTogg
 
 function Shell({ title, children }: { title?: string; children: React.ReactNode }) {
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'interior' ? 'interior' : 'plan'
+  const tab = params.get('tab') ?? 'plan'
   const tabs = [
     { id: 'plan', label: '계획' },
+    { id: 'products', label: '판매 예정 물품' },
     { id: 'interior', label: '인테리어' },
   ] as const
   return (
