@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import JejuInterior from '../components/jeju/JejuInterior'
 import { todayKst } from '../lib/trips'
 import {
   budgetTotal,
@@ -21,9 +22,19 @@ export default function JejuPlan() {
   const [row, setRow] = useState<JejuPlanRow | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
 
+  const [params] = useSearchParams()
+
   useEffect(() => {
     fetchJejuPlan().then(setRow, (e: Error) => setError(e.message))
   }, [])
+
+  if (params.get('tab') === 'interior') {
+    return (
+      <Shell title={row?.data.title}>
+        <JejuInterior />
+      </Shell>
+    )
+  }
 
   if (error) {
     return (
@@ -359,6 +370,12 @@ function Checks({ d, done, onToggle }: { d: JejuPlanData; done: string[]; onTogg
 // ---------------------------------------------------------------- 공통
 
 function Shell({ title, children }: { title?: string; children: React.ReactNode }) {
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') === 'interior' ? 'interior' : 'plan'
+  const tabs = [
+    { id: 'plan', label: '계획' },
+    { id: 'interior', label: '인테리어' },
+  ] as const
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
@@ -367,6 +384,19 @@ function Shell({ title, children }: { title?: string; children: React.ReactNode 
             ← 대시보드
           </Link>
           <h1 className="mt-1 text-xl font-semibold">🏪 {title ?? '제주 매장 계획'}</h1>
+          <nav className="-mb-5 mt-4 flex gap-5">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setParams(t.id === 'plan' ? {} : { tab: t.id })}
+                className={`border-b-2 pb-2.5 text-sm font-medium ${
+                  tab === t.id ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-400 hover:text-slate-700'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-6 py-8">{children}</main>
