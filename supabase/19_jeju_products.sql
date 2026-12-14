@@ -26,3 +26,20 @@ create policy "owner full access" on public.jeju_products
   with check ((auth.jwt() ->> 'email') = 'craftttime@gmail.com');
 
 revoke all on public.jeju_products from anon;
+
+-- 어디서 가져오는지 태그 (2026-12-15). 물품 폼에서 고르거나 새로 추가한다.
+create table if not exists public.jeju_product_sources (
+  id          uuid primary key default gen_random_uuid(),
+  name        text not null unique,
+  created_at  timestamptz not null default now()
+);
+
+alter table public.jeju_product_sources enable row level security;
+
+drop policy if exists "owner full access" on public.jeju_product_sources;
+create policy "owner full access" on public.jeju_product_sources
+  for all to authenticated
+  using ((auth.jwt() ->> 'email') = 'craftttime@gmail.com')
+  with check ((auth.jwt() ->> 'email') = 'craftttime@gmail.com');
+
+revoke all on public.jeju_product_sources from anon;

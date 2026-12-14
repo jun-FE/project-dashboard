@@ -1,5 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
-import { addProduct, deleteProduct, fetchProducts, margin, updateProduct, won, type Product, type ProductInput } from '../../lib/jejuProducts'
+import {
+  addProduct,
+  addSourceTag,
+  deleteProduct,
+  deleteSourceTag,
+  fetchProducts,
+  fetchSourceTags,
+  margin,
+  updateProduct,
+  won,
+  type Product,
+  type ProductInput,
+  type SourceTag,
+} from '../../lib/jejuProducts'
 
 // 판매 예정 물품: 분류별로 묶어 보여 주고, 추가·수정·삭제한다.
 const EMPTY: ProductInput = { name: '', category: null, source: null, price: null, cost: null, image: null, note: null }
@@ -8,19 +21,49 @@ export default function JejuProducts() {
   const [items, setItems] = useState<Product[] | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | 'new' | null>(null)
+  const [tags, setTags] = useState<SourceTag[]>([])
+  const [filter, setFilter] = useState<string | null>(null)
 
   useEffect(() => {
     fetchProducts().then(setItems, (e: Error) => setError(e.message))
+    fetchSourceTags().then(setTags, (e: Error) => setError(e.message))
   }, [])
+
+  // 저장된 태그 + 물품에 이미 적힌 곳(태그 표가 생기기 전에 넣은 것 포함)
+  const tagNames = useMemo(() => {
+    const names = new Set(tags.map((t) => t.name))
+    for (const p of items ?? []) if (p.source?.trim()) names.add(p.source.trim())
+    return [...names].sort((a, b) => a.localeCompare(b, 'ko'))
+  }, [tags, items])
+  const usedSources = useMemo(() => new Set((items ?? []).map((p) => p.source?.trim()).filter(Boolean)), [items])
+
+  async function newTag(name: string): Promise<void> {
+    const n = name.trim()
+    if (!n || tags.some((t) => t.name === n)) return
+    const t = await addSourceTag(n)
+    setTags((ts) => [...ts, t])
+  }
+
+  async function removeTag(name: string) {
+    const t = tags.find((x) => x.name === name)
+    if (!t) return
+    if (!confirm(`'${name}' 태그를 지울까요?`)) return
+    try {
+      await deleteSourceTag(t.id)
+      setTags((ts) => ts.filter((x) => x.id !== t.id))
+    } catch (e) {
+      alert(`지우지 못했어요: ${(e as Error).message}`)
+    }
+  }
 
   const groups = useMemo(() => {
     const m = new Map<string, Product[]>()
-    for (const p of items ?? []) {
+    for (const p of (items ?? []).filter((x) => !filter || x.source?.trim() === filter)) {
       const k = p.category?.trim() || '분류 없음'
       m.set(k, [...(m.get(k) ?? []), p])
     }
     return [...m.entries()].sort(([a], [b]) => (a === '분류 없음' ? 1 : b === '분류 없음' ? -1 : a.localeCompare(b, 'ko')))
-  }, [items])
+  }, [items, filter])
 
   const categories = useMemo(() => [...new Set((items ?? []).map((p) => p.category?.trim()).filter((c): c is string => !!c))], [items])
 
@@ -72,7 +115,20 @@ export default function JejuProducts() {
         )}
       </div>
 
-      {editing === 'new' && <ProductForm initial={EMPTY} onSave={(v) => save('new', v)} onCancel={() => setEditing(null)} />}
+      {tagNames.length > 0 && items.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          <Chip active={!filter} onClick={() => setFilter(null)}>
+            전체
+          </Chip>
+          {tagNames.filter((n) => usedSources.has(n)).map((n) => (
+            <Chip key={n} active={filter === n} onClick={() => setFilter(filter === n ? null : n)}>
+              {n}
+            </Chip>
+          ))}
+        </div>
+      )}
+
+      {editing === 'new' && <ProductForm initial={EMPTY} tags={tagNames} used={usedSources} onNewTag={newTag} onRemoveTag={removeTag} onSave={(v) => save('new', v)} onCancel={() => setEditing(null)} />}
 
       {items.length === 0 && editing !== 'new' && (
         <p className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center text-sm text-slate-400">
@@ -90,7 +146,7 @@ export default function JejuProducts() {
               {list.map((p) =>
                 editing === p.id ? (
                   <li key={p.id} className="py-3">
-                    <ProductForm initial={p} onSave={(v) => save(p.id, v)} onCancel={() => setEditing(null)} />
+                    <ProductForm initial={p} tags={tagNames} used={usedSources} onNewTag={newTag} onRemoveTag={removeTag} onSave={(v) => save(p.id, v)} onCancel={() => setEditing(null)} />
                   </li>
                 ) : (
                   <ProductRow key={p.id} p={p} onEdit={() => setEditing(p.id)} onRemove={() => remove(p)} />
@@ -126,9 +182,10 @@ function ProductRow({ p, onEdit, onRemove }: { p: Product; onEdit: () => void; o
             </p>
           )}
         </div>
-        <p className="mt-0.5 text-sm text-slate-500">
-          {[p.source && `어디서: ${p.source}`, p.cost != null && `매입가 ${won(p.cost)}`].filter(Boolean).join(' · ')}
-        </p>
+        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-slate-500">
+          {p.source && <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700">{p.source}</span>}
+          {p.cost != null && <span>매입가 {won(p.cost)}</span>}
+        </div>
         {p.note && <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{p.note}</p>}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1 text-xs text-slate-400">
@@ -139,7 +196,25 @@ function ProductRow({ p, onEdit, onRemove }: { p: Product; onEdit: () => void; o
   )
 }
 
-function ProductForm({ initial, onSave, onCancel }: { initial: ProductInput; onSave: (v: ProductInput) => Promise<void>; onCancel: () => void }) {
+function ProductForm({
+  initial,
+  tags,
+  used,
+  onNewTag,
+  onRemoveTag,
+  onSave,
+  onCancel,
+}: {
+  initial: ProductInput
+  tags: string[]
+  used: Set<string | null | undefined>
+  onNewTag: (name: string) => Promise<void>
+  onRemoveTag: (name: string) => void
+  onSave: (v: ProductInput) => Promise<void>
+  onCancel: () => void
+}) {
+  const [newTag, setNewTag] = useState('')
+  const [tagBusy, setTagBusy] = useState(false)
   const [v, setV] = useState({
     name: initial.name,
     category: initial.category ?? '',
@@ -157,6 +232,21 @@ function ProductForm({ initial, onSave, onCancel }: { initial: ProductInput; onS
     return s.trim() === '' || Number.isNaN(n) ? null : n
   }
   const text = (s: string) => s.trim() || null
+
+  async function addTag() {
+    const n = newTag.trim()
+    if (!n) return
+    setTagBusy(true)
+    try {
+      await onNewTag(n)
+      setV((cur) => ({ ...cur, source: n }))
+      setNewTag('')
+    } catch (e) {
+      setErr(`태그를 저장하지 못했어요: ${(e as Error).message}`)
+    } finally {
+      setTagBusy(false)
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -200,10 +290,6 @@ function ProductForm({ initial, onSave, onCancel }: { initial: ProductInput; onS
           <input value={v.category} onChange={set('category')} list="jeju-categories" placeholder="예: 잼·청, 과자, 수산물" className={input} />
         </label>
         <label className="text-xs text-slate-500">
-          어디서 가져오나요
-          <input value={v.source} onChange={set('source')} placeholder="예: 애월 ○○농원" className={input} />
-        </label>
-        <label className="text-xs text-slate-500">
           사진 링크
           <input value={v.image} onChange={set('image')} placeholder="https://..." className={input} />
         </label>
@@ -215,6 +301,42 @@ function ProductForm({ initial, onSave, onCancel }: { initial: ProductInput; onS
           매입가 (원)
           <input value={v.cost} onChange={set('cost')} inputMode="numeric" placeholder="8000" className={input} />
         </label>
+        <div className="text-xs text-slate-500 sm:col-span-2">
+          어디서 가져오나요
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            {tags.map((n) => (
+              <span key={n} className="inline-flex items-center">
+                <Chip active={v.source === n} onClick={() => setV({ ...v, source: v.source === n ? '' : n })}>
+                  {n}
+                </Chip>
+                {!used.has(n) && v.source !== n && (
+                  <button type="button" onClick={() => onRemoveTag(n)} title="태그 지우기" className="-ml-1 px-1 text-slate-300 hover:text-rose-600">
+                    ✕
+                  </button>
+                )}
+              </span>
+            ))}
+            <span className="inline-flex items-center gap-1">
+              <input
+                value={newTag}
+                onChange={(e) => setNewTag(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    addTag()
+                  }
+                }}
+                placeholder="+ 새 태그"
+                className="w-28 rounded-full border border-dashed border-slate-300 px-3 py-1 text-xs focus:border-slate-500 focus:outline-none"
+              />
+              {newTag.trim() && (
+                <button type="button" onClick={addTag} disabled={tagBusy} className="rounded-full bg-slate-900 px-2.5 py-1 text-xs text-white disabled:opacity-50">
+                  추가
+                </button>
+              )}
+            </span>
+          </div>
+        </div>
         <label className="text-xs text-slate-500 sm:col-span-2">
           메모
           <textarea value={v.note} onChange={set('note')} rows={2} placeholder="유통기한, 최소 주문량, 엄마 의견 등" className={input} />
@@ -230,5 +352,19 @@ function ProductForm({ initial, onSave, onCancel }: { initial: ProductInput; onS
         </button>
       </div>
     </form>
+  )
+}
+
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-full border px-3 py-1 text-xs ${
+        active ? 'border-sky-600 bg-sky-600 text-white' : 'border-slate-300 bg-white text-slate-600 hover:border-slate-500'
+      }`}
+    >
+      {children}
+    </button>
   )
 }

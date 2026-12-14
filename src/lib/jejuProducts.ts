@@ -47,3 +47,27 @@ export function margin(p: Pick<Product, 'price' | 'cost'>): { amount: number; ra
   const amount = p.price - p.cost
   return { amount, rate: Math.round((amount / p.price) * 100) }
 }
+
+// ---------------------------------------------------------------- 어디서 가져오나요 태그
+
+export interface SourceTag {
+  id: string
+  name: string
+}
+
+export async function fetchSourceTags(): Promise<SourceTag[]> {
+  const { data, error } = await supabase.from('jeju_product_sources').select('id, name').order('name')
+  if (error) throw error
+  return data as SourceTag[]
+}
+
+export async function addSourceTag(name: string): Promise<SourceTag> {
+  const { data, error } = await supabase.from('jeju_product_sources').insert({ name }).select('id, name').single()
+  if (error) throw error
+  return data as SourceTag
+}
+
+export async function deleteSourceTag(id: string) {
+  const { error } = await supabase.from('jeju_product_sources').delete().eq('id', id)
+  if (error) throw error
+}
