@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   addProduct,
   addSourceTag,
+  clearSource,
   deleteProduct,
   deleteSourceTag,
   fetchProducts,
@@ -35,7 +36,6 @@ export default function JejuProducts() {
     for (const p of items ?? []) if (p.source?.trim()) names.add(p.source.trim())
     return [...names].sort((a, b) => a.localeCompare(b, 'ko'))
   }, [tags, items])
-  const usedSources = useMemo(() => new Set((items ?? []).map((p) => p.source?.trim()).filter(Boolean)), [items])
 
   async function newTag(name: string): Promise<void> {
     const n = name.trim()
@@ -44,15 +44,22 @@ export default function JejuProducts() {
     setTags((ts) => [...ts, t])
   }
 
-  async function removeTag(name: string) {
-    const t = tags.find((x) => x.name === name)
-    if (!t) return
-    if (!confirm(`'${name}' 태그를 지울까요?`)) return
+  // 어떤 태그든 지울 수 있다. 쓰고 있는 태그면 몇 개 물품에서 빠지는지 묻고, 그 물품들의 '어디서'를 비운다.
+  async function removeTag(name: string): Promise<boolean> {
+    const usedBy = (items ?? []).filter((p) => p.source?.trim() === name).length
+    const ask = usedBy > 0 ? `'${name}' 태그를 지울까요?\n이 태그를 쓰는 물품 ${usedBy}개에서 '어디서 가져오나요'가 비워져요.` : `'${name}' 태그를 지울까요?`
+    if (!confirm(ask)) return false
     try {
-      await deleteSourceTag(t.id)
-      setTags((ts) => ts.filter((x) => x.id !== t.id))
+      if (usedBy > 0) await clearSource(name)
+      const t = tags.find((x) => x.name === name)
+      if (t) await deleteSourceTag(t.id)
+      setItems((xs) => xs?.map((p) => (p.source?.trim() === name ? { ...p, source: null } : p)))
+      setTags((ts) => ts.filter((x) => x.name !== name))
+      if (filter === name) setFilter(null)
+      return true
     } catch (e) {
       alert(`지우지 못했어요: ${(e as Error).message}`)
+      return false
     }
   }
 
@@ -115,20 +122,23 @@ export default function JejuProducts() {
         )}
       </div>
 
-      {tagNames.length > 0 && items.length > 0 && (
+      {tagNames.length > 0 && (
         <div className="mb-4 flex flex-wrap gap-2">
           <Chip active={!filter} onClick={() => setFilter(null)}>
             전체
           </Chip>
-          {tagNames.filter((n) => usedSources.has(n)).map((n) => (
-            <Chip key={n} active={filter === n} onClick={() => setFilter(filter === n ? null : n)}>
-              {n}
-            </Chip>
+          {tagNames.map((n) => (
+            <span key={n} className="inline-flex items-center">
+              <Chip active={filter === n} onClick={() => setFilter(filter === n ? null : n)}>
+                {n}
+              </Chip>
+              <DelTag name={n} onClick={() => removeTag(n)} />
+            </span>
           ))}
         </div>
       )}
 
-      {editing === 'new' && <ProductForm initial={EMPTY} tags={tagNames} used={usedSources} onNewTag={newTag} onRemoveTag={removeTag} onSave={(v) => save('new', v)} onCancel={() => setEditing(null)} />}
+      {editing === 'new' && <ProductForm initial={EMPTY} tags={tagNames} onNewTag={newTag} onRemoveTag={removeTag} onSave={(v) => save('new', v)} onCancel={() => setEditing(null)} />}
 
       {items.length === 0 && editing !== 'new' && (
         <p className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center text-sm text-slate-400">
@@ -146,7 +156,7 @@ export default function JejuProducts() {
               {list.map((p) =>
                 editing === p.id ? (
                   <li key={p.id} className="py-3">
-                    <ProductForm initial={p} tags={tagNames} used={usedSources} onNewTag={newTag} onRemoveTag={removeTag} onSave={(v) => save(p.id, v)} onCancel={() => setEditing(null)} />
+                    <ProductForm initial={p} tags={tagNames} onNewTag={newTag} onRemoveTag={removeTag} onSave={(v) => save(p.id, v)} onCancel={() => setEditing(null)} />
                   </li>
                 ) : (
                   <ProductRow key={p.id} p={p} onEdit={() => setEditing(p.id)} onRemove={() => remove(p)} />
@@ -199,7 +209,6 @@ function ProductRow({ p, onEdit, onRemove }: { p: Product; onEdit: () => void; o
 function ProductForm({
   initial,
   tags,
-  used,
   onNewTag,
   onRemoveTag,
   onSave,
@@ -207,9 +216,8 @@ function ProductForm({
 }: {
   initial: ProductInput
   tags: string[]
-  used: Set<string | null | undefined>
   onNewTag: (name: string) => Promise<void>
-  onRemoveTag: (name: string) => void
+  onRemoveTag: (name: string) => Promise<boolean>
   onSave: (v: ProductInput) => Promise<void>
   onCancel: () => void
 }) {
@@ -309,11 +317,12 @@ function ProductForm({
                 <Chip active={v.source === n} onClick={() => setV({ ...v, source: v.source === n ? '' : n })}>
                   {n}
                 </Chip>
-                {!used.has(n) && v.source !== n && (
-                  <button type="button" onClick={() => onRemoveTag(n)} title="태그 지우기" className="-ml-1 px-1 text-slate-300 hover:text-rose-600">
-                    ✕
-                  </button>
-                )}
+                <DelTag
+                  name={n}
+                  onClick={async () => {
+                    if (await onRemoveTag(n)) setV((cur) => (cur.source === n ? { ...cur, source: '' } : cur))
+                  }}
+                />
               </span>
             ))}
             <span className="inline-flex items-center gap-1">
@@ -365,6 +374,14 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
       }`}
     >
       {children}
+    </button>
+  )
+}
+
+function DelTag({ name, onClick }: { name: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} title={`'${name}' 태그 지우기`} aria-label={`${name} 태그 지우기`} className="px-1 text-xs text-slate-300 hover:text-rose-600">
+      ✕
     </button>
   )
 }

@@ -71,3 +71,9 @@ export async function deleteSourceTag(id: string) {
   const { error } = await supabase.from('jeju_product_sources').delete().eq('id', id)
   if (error) throw error
 }
+
+// 태그를 지울 때 그 태그를 쓰던 물품의 '어디서'를 비운다.
+export async function clearSource(name: string) {
+  const { error } = await supabase.from('jeju_products').update({ source: null }).eq('source', name)
+  if (error) throw error
+}
