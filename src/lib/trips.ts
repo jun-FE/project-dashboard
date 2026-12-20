@@ -4,7 +4,10 @@ import { supabase } from './supabase'
 // 나: 여행 목록·만들기·지우기는 테이블/owner_* 함수. 여행 안의 내용은 나도 친구도 trip_* 함수로.
 // (나는 로그인 상태라 코드 없이 통과한다)
 
-export type Kind = 'do' | 'eat' | 'stay' | 'pack'
+export type Kind = 'do' | 'eat' | 'stay' | 'pack' | 'flight'
+
+// 위시리스트·일정에 들어가는 것 (챙길 것·항공편은 따로 보여준다)
+export const isPlace = (k: Kind) => k !== 'pack' && k !== 'flight'
 
 export const KINDS: { kind: Kind; label: string; icon: string; color: string }[] = [
   { kind: 'do', label: '하고 싶은 것', icon: '🎯', color: 'bg-sky-50 text-sky-700 ring-sky-200' },
@@ -136,7 +139,7 @@ export async function fetchTripCounts(): Promise<Record<string, { wish: number; 
   if (error) throw error
   const out: Record<string, { wish: number; planned: number }> = {}
   for (const r of data as { trip_id: string; kind: Kind; day: string | null }[]) {
-    if (r.kind === 'pack') continue
+    if (!isPlace(r.kind)) continue
     const c = (out[r.trip_id] ??= { wish: 0, planned: 0 })
     if (r.day) c.planned++
     else c.wish++
@@ -224,5 +227,42 @@ export function scheduleText(v: TripView) {
 
 // 그날 일정: 놓은 순서대로 (시간은 표시만)
 export function dayItems(items: TripItem[], day: string) {
-  return items.filter((i) => i.day === day && i.kind !== 'pack').sort((a, b) => a.sort - b.sort)
+  return items.filter((i) => i.day === day && isPlace(i.kind)).sort((a, b) => a.sort - b.sort)
+}
+
+// ---------------------------------------------------------------- 항공편
+// kind 'flight' 항목: title = 편명·항공사, day = 출발 날짜, time = 출발 시간,
+// memo = 나머지 칸(JSON). 칸이 비면 화면에 '—'로 보인다.
+
+export interface FlightMeta {
+  from?: string
+  to?: string
+  arr?: string
+  pnr?: string
+  seat?: string
+}
+
+export function flightMeta(memo: string | null): FlightMeta {
+  if (!memo) return {}
+  try {
+    const m = JSON.parse(memo)
+    return m && typeof m === 'object' ? (m as FlightMeta) : {}
+  } catch {
+    return {}
+  }
+}
+
+export function flightMemo(m: FlightMeta) {
+  const clean: FlightMeta = {}
+  for (const k of ['from', 'to', 'arr', 'pnr', 'seat'] as const) {
+    const v = m[k]?.trim()
+    if (v) clean[k] = v.slice(0, 40)
+  }
+  return JSON.stringify(clean)
+}
+
+export function flights(items: TripItem[]) {
+  return items
+    .filter((i) => i.kind === 'flight')
+    .sort((a, b) => (a.day ?? '9999').localeCompare(b.day ?? '9999') || (a.time ?? '').localeCompare(b.time ?? '') || a.sort - b.sort)
 }

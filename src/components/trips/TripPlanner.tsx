@@ -6,9 +6,13 @@ import {
   dayItems,
   dayLabel,
   daysBetween,
+  flightMemo,
+  flightMeta,
+  flights,
   googleEmbed,
   googleRoute,
   googleSearch,
+  isPlace,
   kindInfo,
   naverSearch,
   safeLink,
@@ -158,8 +162,8 @@ export default function TripPlanner({
     setDragging: (on) => (busy.current = on),
   }
 
-  const wishCount = v.items.filter((i) => i.kind !== 'pack' && !i.day).length
-  const planCount = v.items.filter((i) => i.kind !== 'pack' && i.day).length
+  const wishCount = v.items.filter((i) => isPlace(i.kind) && !i.day).length
+  const planCount = v.items.filter((i) => isPlace(i.kind) && i.day).length
   const packLeft = v.items.filter((i) => i.kind === 'pack' && !i.done).length
 
   return (
@@ -172,6 +176,8 @@ export default function TripPlanner({
           setMe(null)
         }}
       />
+
+      <FlightCard ctx={ctx} />
 
       {/* 휴대폰: 탭으로 나눠 보기 */}
       <div className="sticky top-0 z-10 -mx-4 flex gap-1 border-b border-slate-200 bg-slate-50/95 px-4 py-2 backdrop-blur lg:hidden">
@@ -264,7 +270,7 @@ function TripHeader({ ctx, extra, onRename }: { ctx: Ctx; extra?: React.ReactNod
   const [copied, setCopied] = useState(false)
   const t = v.trip
   const dd = dDay(t.start_date, t.end_date)
-  const planned = v.items.filter((i) => i.kind !== 'pack' && i.day).length
+  const planned = v.items.filter((i) => isPlace(i.kind) && i.day).length
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4">
       {editing ? (
@@ -404,9 +410,9 @@ function Wishlist({ ctx }: { ctx: Ctx }) {
   const [kind, setKind] = useState<Kind | 'all'>('all')
   const [showPlanned, setShowPlanned] = useState(false)
   const items = v.items
-    .filter((i) => i.kind !== 'pack' && (kind === 'all' || i.kind === kind) && (showPlanned || !i.day))
+    .filter((i) => isPlace(i.kind) && (kind === 'all' || i.kind === kind) && (showPlanned || !i.day))
     .sort((a, b) => b.likes.length - a.likes.length || a.sort - b.sort)
-  const planned = v.items.filter((i) => i.kind !== 'pack' && i.day && (kind === 'all' || i.kind === kind)).length
+  const planned = v.items.filter((i) => isPlace(i.kind) && i.day && (kind === 'all' || i.kind === kind)).length
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4">
       <div className="mb-3 flex items-baseline justify-between gap-2">
@@ -822,5 +828,137 @@ function PackList({ ctx }: { ctx: Ctx }) {
         </button>
       </form>
     </section>
+  )
+}
+
+// ---------------------------------------------------------------- 항공편 (한눈에 보기)
+
+function FlightCard({ ctx }: { ctx: Ctx }) {
+  const list = flights(ctx.v.items)
+  const [adding, setAdding] = useState(false)
+  const [editId, setEditId] = useState<string | null>(null)
+  const label = (n: number) => (list.length < 2 ? '항공편' : n === 0 ? '가는 편' : n === list.length - 1 ? '오는 편' : '경유')
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="mb-2 flex items-baseline justify-between">
+        <h3 className="text-sm font-semibold text-slate-700">✈️ 항공편</h3>
+        {!adding && (
+          <button onClick={() => setAdding(true)} className="text-xs text-slate-500 hover:text-slate-800">
+            + 항공편 넣기
+          </button>
+        )}
+      </div>
+      {list.length === 0 && !adding && <p className="text-sm text-slate-400">항공편을 넣으면 시간·공항·예약번호를 여기서 한눈에 볼 수 있어요.</p>}
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {list.map((f, n) => {
+          const m = flightMeta(f.memo)
+          if (editId === f.id)
+            return (
+              <li key={f.id} className="rounded-lg border border-slate-200 p-3 sm:col-span-2">
+                <FlightForm
+                  ctx={ctx}
+                  item={f}
+                  onDone={() => setEditId(null)}
+                  onSave={(title, memo, day, time) => {
+                    ctx.patchItem(f.id, { title, memo, day, time })
+                    setEditId(null)
+                  }}
+                />
+              </li>
+            )
+          return (
+            <li key={f.id} className="group rounded-lg bg-slate-50 p-3">
+              <div className="flex items-baseline justify-between gap-2 text-xs text-slate-500">
+                <span>
+                  <span className="font-semibold text-slate-700">{label(n)}</span> · {f.day ? dayLabel(f.day) : '날짜 미정'}
+                </span>
+                <span className="flex gap-2 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                  <button onClick={() => setEditId(f.id)} className="text-slate-400 hover:text-slate-700">
+                    고치기
+                  </button>
+                  <DeleteButton onDelete={() => ctx.act({ ...ctx.v, items: ctx.v.items.filter((x) => x.id !== f.id) }, () => ctx.api.deleteItem(f.id))} />
+                </span>
+              </div>
+              <p className="mt-1 text-base font-semibold text-slate-900">
+                {f.time ?? '--:--'} {m.from ?? '?'} <span className="font-normal text-slate-400">→</span> {m.arr ?? '--:--'} {m.to ?? '?'}
+              </p>
+              <p className="text-sm text-slate-700">{f.title}</p>
+              <p className="mt-1 text-xs text-slate-500">
+                예약번호 {m.pnr ?? '—'} · 좌석 {m.seat ?? '—'}
+              </p>
+            </li>
+          )
+        })}
+      </ul>
+      {adding && (
+        <div className="mt-2 rounded-lg border border-slate-200 p-3">
+          <FlightForm
+            ctx={ctx}
+            onDone={() => setAdding(false)}
+            onSave={(title, memo, day, time) => {
+              setAdding(false)
+              ctx.act(ctx.v, async () => {
+                const id = await ctx.api.addItem('flight', title, memo, '', ctx.me)
+                await ctx.api.updateItem(id, { day, time })
+              })
+            }}
+          />
+        </div>
+      )}
+    </section>
+  )
+}
+
+function FlightForm({
+  ctx,
+  item,
+  onSave,
+  onDone,
+}: {
+  ctx: Ctx
+  item?: TripItem
+  onSave: (title: string, memo: string, day: string | null, time: string | null) => void
+  onDone: () => void
+}) {
+  const m0 = flightMeta(item?.memo ?? null)
+  const [title, setTitle] = useState(item?.title ?? '')
+  const [day, setDay] = useState(item?.day ?? ctx.days[0] ?? '')
+  const [time, setTime] = useState(item?.time ?? '')
+  const [m, setM] = useState(m0)
+  const set = (k: keyof typeof m0) => (e: React.ChangeEvent<HTMLInputElement>) => setM({ ...m, [k]: e.target.value })
+  return (
+    <form
+      className="space-y-1.5"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!title.trim()) return
+        onSave(title.trim(), flightMemo(m), day || null, time || null)
+      }}
+    >
+      <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} placeholder="편명·항공사 (예: KE765 대한항공)" className={`${input} w-full`} />
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+        <select value={day} onChange={(e) => setDay(e.target.value)} className={input}>
+          <option value="">날짜</option>
+          {ctx.days.map((d) => (
+            <option key={d} value={d}>
+              {dayLabel(d)}
+            </option>
+          ))}
+        </select>
+        <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="출발 시간" className={input} />
+        <input value={m.from ?? ''} onChange={set('from')} maxLength={40} placeholder="출발 공항" className={input} />
+        <input value={m.to ?? ''} onChange={set('to')} maxLength={40} placeholder="도착 공항" className={input} />
+        <input type="time" value={m.arr ?? ''} onChange={set('arr')} aria-label="도착 시간" className={input} />
+        <input value={m.pnr ?? ''} onChange={set('pnr')} maxLength={40} placeholder="예약번호" className={input} />
+        <input value={m.seat ?? ''} onChange={set('seat')} maxLength={40} placeholder="좌석" className={input} />
+      </div>
+      <p className="text-xs text-slate-400">이 여행에 초대한 사람도 같이 봐요.</p>
+      <div className="flex gap-3 text-xs">
+        <button className="rounded-md bg-slate-900 px-2.5 py-1 text-white">저장</button>
+        <button type="button" onClick={onDone} className="text-slate-400">
+          취소
+        </button>
+      </div>
+    </form>
   )
 }
