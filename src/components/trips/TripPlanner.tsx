@@ -899,7 +899,7 @@ function FlightCard({ ctx }: { ctx: Ctx }) {
             onSave={(title, memo, day, time) => {
               setAdding(false)
               ctx.act(ctx.v, async () => {
-                const id = await ctx.api.addItem('pack', title, memo, '', ctx.me)
+                const id = await ctx.api.addItem('flight', title, memo, '', ctx.me)
                 await ctx.api.updateItem(id, { day, time })
               })
             }}
