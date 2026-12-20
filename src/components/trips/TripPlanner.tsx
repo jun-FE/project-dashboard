@@ -12,6 +12,7 @@ import {
   googleEmbed,
   googleRoute,
   googleSearch,
+  isFlight,
   isPlace,
   kindInfo,
   naverSearch,
@@ -164,7 +165,7 @@ export default function TripPlanner({
 
   const wishCount = v.items.filter((i) => isPlace(i.kind) && !i.day).length
   const planCount = v.items.filter((i) => isPlace(i.kind) && i.day).length
-  const packLeft = v.items.filter((i) => i.kind === 'pack' && !i.done).length
+  const packLeft = v.items.filter((i) => i.kind === 'pack' && !isFlight(i) && !i.done).length
 
   return (
     <div className="space-y-4">
@@ -791,7 +792,7 @@ function PlanRow({ ctx, item, first, last, onDrop }: { ctx: Ctx; item: TripItem;
 
 function PackList({ ctx }: { ctx: Ctx }) {
   const [title, setTitle] = useState('')
-  const items = ctx.v.items.filter((i) => i.kind === 'pack').sort((a, b) => Number(a.done) - Number(b.done) || a.sort - b.sort)
+  const items = ctx.v.items.filter((i) => i.kind === 'pack' && !isFlight(i)).sort((a, b) => Number(a.done) - Number(b.done) || a.sort - b.sort)
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4">
       <div className="mb-2 flex items-baseline justify-between">
@@ -898,7 +899,7 @@ function FlightCard({ ctx }: { ctx: Ctx }) {
             onSave={(title, memo, day, time) => {
               setAdding(false)
               ctx.act(ctx.v, async () => {
-                const id = await ctx.api.addItem('flight', title, memo, '', ctx.me)
+                const id = await ctx.api.addItem('pack', title, memo, '', ctx.me)
                 await ctx.api.updateItem(id, { day, time })
               })
             }}

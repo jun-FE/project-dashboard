@@ -4,10 +4,10 @@ import { supabase } from './supabase'
 // 나: 여행 목록·만들기·지우기는 테이블/owner_* 함수. 여행 안의 내용은 나도 친구도 trip_* 함수로.
 // (나는 로그인 상태라 코드 없이 통과한다)
 
-export type Kind = 'do' | 'eat' | 'stay' | 'pack' | 'flight'
+export type Kind = 'do' | 'eat' | 'stay' | 'pack'
 
 // 위시리스트·일정에 들어가는 것 (챙길 것·항공편은 따로 보여준다)
-export const isPlace = (k: Kind) => k !== 'pack' && k !== 'flight'
+export const isPlace = (k: Kind) => k !== 'pack'
 
 export const KINDS: { kind: Kind; label: string; icon: string; color: string }[] = [
   { kind: 'do', label: '하고 싶은 것', icon: '🎯', color: 'bg-sky-50 text-sky-700 ring-sky-200' },
@@ -231,10 +231,12 @@ export function dayItems(items: TripItem[], day: string) {
 }
 
 // ---------------------------------------------------------------- 항공편
-// kind 'flight' 항목: title = 편명·항공사, day = 출발 날짜, time = 출발 시간,
-// memo = 나머지 칸(JSON). 칸이 비면 화면에 '—'로 보인다.
+// DB 변경 없이 'pack' 항목으로 저장하고 memo(JSON)의 flight: true 로 구분한다.
+// title = 편명·항공사, day = 출발 날짜, time = 출발 시간, memo = 나머지 칸.
+// 칸이 비면 화면에 '—'로 보인다.
 
 export interface FlightMeta {
+  flight?: boolean
   from?: string
   to?: string
   arr?: string
@@ -253,16 +255,18 @@ export function flightMeta(memo: string | null): FlightMeta {
 }
 
 export function flightMemo(m: FlightMeta) {
-  const clean: FlightMeta = {}
+  const clean: FlightMeta = { flight: true }
   for (const k of ['from', 'to', 'arr', 'pnr', 'seat'] as const) {
-    const v = m[k]?.trim()
+    const v = m[k]?.toString().trim()
     if (v) clean[k] = v.slice(0, 40)
   }
   return JSON.stringify(clean)
 }
 
+export const isFlight = (i: Pick<TripItem, 'kind' | 'memo'>) => i.kind === 'pack' && !!i.memo?.startsWith('{') && flightMeta(i.memo).flight === true
+
 export function flights(items: TripItem[]) {
   return items
-    .filter((i) => i.kind === 'flight')
+    .filter(isFlight)
     .sort((a, b) => (a.day ?? '9999').localeCompare(b.day ?? '9999') || (a.time ?? '').localeCompare(b.time ?? '') || a.sort - b.sort)
 }
