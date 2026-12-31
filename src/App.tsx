@@ -12,6 +12,7 @@ import Trips from './pages/Trips'
 import TripOwner from './pages/TripOwner'
 import TripShare from './pages/TripShare'
 import JejuPlan from './pages/JejuPlan'
+import JejuShare from './pages/JejuShare'
 
 function App() {
   // 사이트 전체가 로그인 뒤에 있다. 데이터도 RLS 로 본인만 읽을 수 있다. (supabase/03_owner_only.sql)
@@ -19,9 +20,11 @@ function App() {
   const session = useSession()
   const friendPage = useMatch('/f/:slug')
   const tripPage = useMatch('/t/:slug') // 여행 초대 페이지도 로그인 없이 초대 코드로 (supabase/14_trips.sql)
+  const jejuPage = useMatch('/j/:token') // 제주 매장 공유 링크: 로그인 없이 보기만 (supabase/21_jeju_share.sql)
 
   if (friendPage) return <FriendShare slug={friendPage.params.slug ?? ""} />
   if (tripPage) return <TripShare slug={tripPage.params.slug ?? ''} />
+  if (jejuPage) return <JejuShare token={jejuPage.params.token ?? ''} />
 
   if (!session) {
     return (

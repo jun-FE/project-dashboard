@@ -32,7 +32,8 @@ export interface JejuPlanData {
   funding: { name: string; when: string; text: string }[]
   permits: { name: string; when: string; text: string }[]
   permitNote?: string
-  benefit: {
+  // 공유 링크 화면에서는 숨길 수 있어서 없을 수도 있다
+  benefit?: {
     applied: string
     half: string
     end: string // 끝나는 날 (추정)

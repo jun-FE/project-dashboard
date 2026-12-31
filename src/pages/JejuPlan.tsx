@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import JejuInterior from '../components/jeju/JejuInterior'
 import JejuProducts from '../components/jeju/JejuProducts'
+import JejuSharePanel from '../components/jeju/JejuSharePanel'
 import { todayKst } from '../lib/trips'
 import {
   budgetTotal,
@@ -58,9 +59,6 @@ export default function JejuPlan() {
   if (row === undefined) return <Shell><p className="text-slate-400">불러오는 중…</p></Shell>
   if (row === null) return <Shell><p className="text-slate-400">아직 계획 내용이 없어요. 계획 내용 SQL 을 Supabase 에서 실행하면 보여요.</p></Shell>
 
-  const d = row.data
-  const done = row.done
-
   // 화면부터 바꾸고, 저장에 실패하면 되돌린다
   async function toggle(id: string) {
     if (!row) return
@@ -76,10 +74,21 @@ export default function JejuPlan() {
   }
 
   return (
-    <Shell title={d.title}>
+    <Shell title={row.data.title}>
+      <PlanBody row={row} onToggle={toggle} />
+    </Shell>
+  )
+}
+
+// 계획 화면 본문. onToggle 이 없으면 읽기 전용 (공유 링크 화면 /j/:token).
+export function PlanBody({ row, onToggle }: { row: JejuPlanRow; onToggle?: (id: string) => void }) {
+  const d = row.data
+  const done = row.done
+  return (
+    <>
       <p className="mb-6 text-sm text-slate-600">{d.summary}</p>
       <Overview d={d} done={done} />
-      <Roadmap d={d} done={done} onToggle={toggle} />
+      <Roadmap d={d} done={done} onToggle={onToggle} />
       <div className="mt-6 grid gap-6 md:grid-cols-2">
         <Card title="무엇을 파나요">
           <KeyList items={d.concept} />
@@ -104,9 +113,9 @@ export default function JejuPlan() {
           <KeyList items={d.lease} />
         </Card>
       </div>
-      <Benefit d={d} />
+      {d.benefit && <Benefit d={d} benefit={d.benefit} />}
       <Permits d={d} />
-      <Checks d={d} done={done} onToggle={toggle} />
+      <Checks d={d} done={done} onToggle={onToggle} />
       <details className="mt-6 rounded-xl border border-slate-200 bg-white p-5">
         <summary className="cursor-pointer text-sm font-semibold text-slate-500">출처 {d.sources.length}개</summary>
         <ul className="mt-3 space-y-1.5">
@@ -119,7 +128,7 @@ export default function JejuPlan() {
           ))}
         </ul>
       </details>
-    </Shell>
+    </>
   )
 }
 
@@ -132,7 +141,7 @@ function Overview({ d, done }: { d: JejuPlanData; done: string[] }) {
   const tiles = [
     { label: '임대료', value: lease, sub: '3년 뒤 계속 또는 권리금' },
     { label: '초기 비용 (추정)', value: `${man(total.min)}~${man(total.max)}원`, sub: '인테리어·쇼케이스·무인카페' },
-    { label: '사업자등록', value: d.registerLabel, sub: `${dDayTo(d.registerDate)} · 실업급여 끝난 뒤`, accent: true },
+    { label: '사업자등록', value: d.registerLabel, sub: `${dDayTo(d.registerDate)}${d.benefit ? ' · 실업급여 끝난 뒤' : ''}`, accent: true },
     { label: '오픈 목표', value: d.openLabel, sub: '매장 + 플리마켓' },
   ]
   return (
@@ -163,7 +172,7 @@ function Overview({ d, done }: { d: JejuPlanData; done: string[] }) {
 
 // ---------------------------------------------------------------- 단계별 일정
 
-function Roadmap({ d, done, onToggle }: { d: JejuPlanData; done: string[]; onToggle: (id: string) => void }) {
+function Roadmap({ d, done, onToggle }: { d: JejuPlanData; done: string[]; onToggle?: (id: string) => void }) {
   const today = todayKst()
   const cur = currentPhase(d, today)
   const [open, setOpen] = useState<string>(cur.id)
@@ -224,15 +233,21 @@ function Roadmap({ d, done, onToggle }: { d: JejuPlanData; done: string[]; onTog
   )
 }
 
-function TaskList({ tasks, done, onToggle }: { tasks: PlanTask[]; done: string[]; onToggle: (id: string) => void }) {
+function TaskList({ tasks, done, onToggle }: { tasks: PlanTask[]; done: string[]; onToggle?: (id: string) => void }) {
   return (
     <ul className="space-y-0.5">
       {tasks.map((t) => {
         const ok = done.includes(t.id)
         return (
           <li key={t.id}>
-            <label className="flex cursor-pointer items-start gap-3 rounded-md px-1 py-1.5 hover:bg-white">
-              <input type="checkbox" checked={ok} onChange={() => onToggle(t.id)} className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600" />
+            <label className={`flex items-start gap-3 rounded-md px-1 py-1.5 ${onToggle ? 'cursor-pointer hover:bg-white' : ''}`}>
+              <input
+                type="checkbox"
+                checked={ok}
+                disabled={!onToggle}
+                onChange={() => onToggle?.(t.id)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-600"
+              />
               <span className={`text-sm ${ok ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{t.text}</span>
             </label>
           </li>
@@ -294,8 +309,7 @@ function Budget({ d }: { d: JejuPlanData }) {
 
 // ---------------------------------------------------------------- 실업급여: 날짜 막대
 
-function Benefit({ d }: { d: JejuPlanData }) {
-  const b = d.benefit
+function Benefit({ d, benefit: b }: { d: JejuPlanData; benefit: NonNullable<JejuPlanData['benefit']> }) {
   const today = todayKst()
   const t0 = Date.parse(b.applied)
   const t1 = Date.parse(b.end)
@@ -357,7 +371,7 @@ function Permits({ d }: { d: JejuPlanData }) {
 
 // ---------------------------------------------------------------- 확인할 일
 
-function Checks({ d, done, onToggle }: { d: JejuPlanData; done: string[]; onToggle: (id: string) => void }) {
+function Checks({ d, done, onToggle }: { d: JejuPlanData; done: string[]; onToggle?: (id: string) => void }) {
   const left = d.checks.filter((c) => !done.includes(c.id)).length
   return (
     <section className="mt-6 rounded-xl border border-amber-200 bg-amber-50/50 p-5">
@@ -378,7 +392,8 @@ function Checks({ d, done, onToggle }: { d: JejuPlanData; done: string[]; onTogg
 
 // ---------------------------------------------------------------- 공통
 
-function Shell({ title, children }: { title?: string; children: React.ReactNode }) {
+// owner=false 는 공유 링크 화면: 대시보드로 가는 링크와 공유 설정이 없다.
+export function Shell({ title, children, owner = true }: { title?: string; children: React.ReactNode; owner?: boolean }) {
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') ?? 'plan'
   const tabs = [
@@ -390,10 +405,19 @@ function Shell({ title, children }: { title?: string; children: React.ReactNode 
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto max-w-5xl px-6 py-5">
-          <Link to="/" className="text-sm text-slate-400 hover:text-slate-700">
-            ← 대시보드
-          </Link>
-          <h1 className="mt-1 text-xl font-semibold">🏪 {title ?? '제주 매장 계획'}</h1>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              {owner ? (
+                <Link to="/" className="text-sm text-slate-400 hover:text-slate-700">
+                  ← 대시보드
+                </Link>
+              ) : (
+                <p className="text-sm text-slate-400">공유받은 화면 · 보기 전용</p>
+              )}
+              <h1 className="mt-1 text-xl font-semibold">🏪 {title ?? '제주 매장 계획'}</h1>
+            </div>
+            {owner && <JejuSharePanel />}
+          </div>
           <nav className="-mb-5 mt-4 flex gap-5">
             {tabs.map((t) => (
               <button
