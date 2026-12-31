@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import type { JejuPlanRow } from './jejuPlan'
 import type { InteriorPin } from './jejuInterior'
 import type { Product } from './jejuProducts'
+import type { BoardTask } from './jejuBoard'
 
 // 제주 매장 공유 링크 (테이블·함수: supabase/21_jeju_share.sql)
 // 링크를 받은 사람은 로그인 없이 /j/<token> 에서 제주 매장 화면만 본다 (읽기 전용).
@@ -43,6 +44,7 @@ export interface JejuShareView {
   plan: JejuPlanRow | null
   interior: InteriorPin[]
   products: Product[]
+  tasks?: BoardTask[] // 업무 보드 (보기 전용). 23_jeju_board.sql 전에는 없다.
 }
 
 export class JejuShareClosed extends Error {}

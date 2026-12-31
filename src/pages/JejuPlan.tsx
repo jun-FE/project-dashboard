@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import JejuBoardOwner from '../components/jeju/JejuBoardOwner'
 import JejuInterior from '../components/jeju/JejuInterior'
 import JejuProducts from '../components/jeju/JejuProducts'
 import JejuSharePanel from '../components/jeju/JejuSharePanel'
@@ -29,6 +30,14 @@ export default function JejuPlan() {
   useEffect(() => {
     fetchJejuPlan().then(setRow, (e: Error) => setError(e.message))
   }, [])
+
+  if (params.get('tab') === 'board') {
+    return (
+      <Shell title={row?.data.title}>
+        <JejuBoardOwner />
+      </Shell>
+    )
+  }
 
   if (params.get('tab') === 'products') {
     return (
@@ -393,11 +402,24 @@ function Checks({ d, done, onToggle }: { d: JejuPlanData; done: string[]; onTogg
 // ---------------------------------------------------------------- 공통
 
 // owner=false 는 공유 링크 화면: 대시보드로 가는 링크와 공유 설정이 없다.
-export function Shell({ title, children, owner = true }: { title?: string; children: React.ReactNode; owner?: boolean }) {
+export function Shell({
+  title,
+  children,
+  owner = true,
+  note = '공유받은 화면 · 보기 전용',
+  defaultTab = 'plan',
+}: {
+  title?: string
+  children: React.ReactNode
+  owner?: boolean
+  note?: string // 내 화면이 아닐 때 제목 위에 쓰는 말
+  defaultTab?: string // 주소에 tab 이 없을 때 열리는 탭
+}) {
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') ?? 'plan'
+  const tab = params.get('tab') ?? defaultTab
   const tabs = [
     { id: 'plan', label: '계획' },
+    { id: 'board', label: '업무' },
     { id: 'products', label: '판매 예정 물품' },
     { id: 'interior', label: '인테리어' },
   ] as const
@@ -412,7 +434,7 @@ export function Shell({ title, children, owner = true }: { title?: string; child
                   ← 대시보드
                 </Link>
               ) : (
-                <p className="text-sm text-slate-400">공유받은 화면 · 보기 전용</p>
+                <p className="text-sm text-slate-400">{note}</p>
               )}
               <h1 className="mt-1 text-xl font-semibold">🏪 {title ?? '제주 매장 계획'}</h1>
             </div>
@@ -422,7 +444,7 @@ export function Shell({ title, children, owner = true }: { title?: string; child
             {tabs.map((t) => (
               <button
                 key={t.id}
-                onClick={() => setParams(t.id === 'plan' ? {} : { tab: t.id })}
+                onClick={() => setParams(t.id === defaultTab ? {} : { tab: t.id })}
                 className={`border-b-2 pb-2.5 text-sm font-medium ${
                   tab === t.id ? 'border-slate-900 text-slate-900' : 'border-transparent text-slate-400 hover:text-slate-700'
                 }`}

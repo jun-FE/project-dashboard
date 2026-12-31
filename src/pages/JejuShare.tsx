@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { PlanBody, Shell } from './JejuPlan'
+import JejuBoard from '../components/jeju/JejuBoard'
 import { fetchJejuShareView, JejuShareClosed, type JejuShareView } from '../lib/jejuShare'
 import type { InteriorPin } from '../lib/jejuInterior'
 import { margin, won, type Product } from '../lib/jejuProducts'
@@ -32,7 +33,9 @@ export default function JejuShare({ token }: { token: string }) {
   const title = view.plan?.data.title
   return (
     <Shell title={title} owner={false}>
-      {tab === 'products' ? (
+      {tab === 'board' ? (
+        <JejuBoard initial={view.tasks ?? []} />
+      ) : tab === 'products' ? (
         <Products items={view.products} />
       ) : tab === 'interior' ? (
         <Interior pins={view.interior} />
@@ -45,7 +48,7 @@ export default function JejuShare({ token }: { token: string }) {
   )
 }
 
-function Products({ items }: { items: Product[] }) {
+export function Products({ items }: { items: Product[] }) {
   const groups = useMemo(() => {
     const m = new Map<string, Product[]>()
     for (const p of items) {
@@ -109,7 +112,7 @@ function ProductRow({ p }: { p: Product }) {
   )
 }
 
-function Interior({ pins }: { pins: InteriorPin[] }) {
+export function Interior({ pins }: { pins: InteriorPin[] }) {
   if (pins.length === 0) {
     return <p className="rounded-xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center text-sm text-slate-400">아직 모은 인테리어 참고 사진이 없어요.</p>
   }
